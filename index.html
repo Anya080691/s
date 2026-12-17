@@ -1,0 +1,141 @@
+<!doctype html><html lang="uk"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Сніговий спринт</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#14715c,#032f30);color:white;font: bold 16px system-ui;display:grid;place-items:center;min-height:100svh}main{width:min(96vw,1060px,170svh)}header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 4px}h1{font-size:clamp(17px,3vw,32px);margin:0}button{border:0;border-radius:22px;background:#c3ff89;color:#073e31;font:inherit;padding:10px 16px;cursor:pointer}canvas{display:block;width:100%;border-radius:24px;box-shadow:0 18px 50px #00242366;touch-action:none;cursor:pointer}footer{font-size:clamp(12px,2vw,16px);color:#d8fff3}b{color:#c3ff89} @media(max-width:600px){button{font-size:13px;padding:10px}header{flex-wrap:wrap}main{width:96vw}}
+</style><main><header><h1>❄ Сніговий спринт</h1><div><button id=song>♫ Музика ✓</button> <button id=sound>Ефекти ✓</button></div></header>
+<canvas width=1800 height=840 aria-label="Перестрибуй подарунки пробілом або дотиком"></canvas>
+<footer><span>Стрибок — <b>пробіл</b> або дотик</span><button id=pause>Ⅱ Пауза</button></footer></main>
+<script>
+const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),sound=document.querySelector('#sound'),pause=document.querySelector('#pause')
+let W=900,mode='ready',t=0,d=0,y=0,v=0,score=0,best=0,objects=[],audio,on=true,last=0
+try{best=+localStorage.sprintGiftsBest||0}catch{}
+function resize(){W=innerWidth<600&&innerHeight>innerWidth?510:900;canvas.width=W*2;c.scale(2,2)}
+resize();onresize=resize
+function tone(a,b,time=.17){
+ if(!on||!window.AudioContext)return
+ audio??=new AudioContext()
+ let o=audio.createOscillator(),g=audio.createGain(),n=audio.currentTime
+ o.frequency.value=a;o.frequency.exponentialRampToValueAtTime(b,n+time)
+ g.gain.value=.085;g.gain.exponentialRampToValueAtTime(.001,n+time)
+ o.connect(g).connect(audio.destination);o.start();o.stop(n+time)
+}
+sound.onclick=()=>{on=!on;sound.textContent=on?'Ефекти ✓':'Ефекти ×';tone(520,780);sound.blur()}
+function toggle(){if(mode==='run')mode='pause';else if(mode==='pause')mode='run';pause.textContent=mode==='pause'?'▶ Далі':'Ⅱ Пауза';pause.blur()}
+pause.onclick=toggle
+document.onvisibilitychange=()=>{if(document.hidden&&mode==='run')toggle()}
+let queued=0,music=true,next=0,beat=0,elapsed=0,serial=0
+const level=()=>Math.min(5,1+Math.floor(score/5))
+const song=document.querySelector('#song')
+// J. Pierpont, The One Horse Open Sleigh (1857), adapted refrain
+const A='E1 E1 E2 E1 E1 E2 E1 G1 C1 D1 E4 '
+const notes=(A+'F1 F1 F1 F1 F1 E1 E1 E1 E1 D1 D1 E1 D2 G2 '+A+'F1 F1 F1 F1 F1 E1 E1 E1 G1 G1 F1 D1 C4').split(' ')
+function unlock(){
+ try{if(window.AudioContext){audio??=new AudioContext();if(audio.state==='suspended')audio.resume()}}catch{}
+}
+function play(){
+ if(!music||mode!=='run'||!audio||audio.currentTime<next)return
+ let [key,len]=notes[beat++%notes.length],n=audio.currentTime
+ next=n+len*.243
+ let o=audio.createOscillator(),g=audio.createGain()
+ o.frequency.value={C:523.25,D:587.33,E:659.26,F:698.46,G:784}[key]
+ g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.043,n+.012);g.gain.exponentialRampToValueAtTime(.0001,next)
+ o.connect(g).connect(audio.destination);o.start();o.stop(next)
+}
+song.onclick=()=>{unlock();music=!music;song.textContent=music?'♫ Музика ✓':'♫ Музика ×';song.blur()}
+function leap(){queued=0;v=655;tone(330,900)}
+function gift(x){
+ let k=serial++,pair=k>=5&&(k%3===2||Math.random()<.12*level())
+ return {x,h:36+(k*7)%20,n:pair?2:1,k:k%5}
+}
+function jump(){
+ unlock()
+ if(mode==='pause'){toggle();return}
+ if(mode!=='run'){mode='run';d=score=y=v=elapsed=serial=beat=next=queued=0;objects=[gift(Math.max(565,W*.82))]}
+ if(y===0&&v===0)leap()
+ else if(v<0)queued=.165
+}
+canvas.onpointerdown=e=>{e.preventDefault();jump()}
+window.addEventListener('keydown',e=>{
+ if(e.code==='Space'||e.key===' '||e.key==='Spacebar'){e.preventDefault();if(!e.repeat)jump()}
+ if(e.code==='KeyP'&&!e.repeat)toggle()
+},true)
+function update(dt){
+ elapsed+=dt
+ let speed=Math.min(305+elapsed*3.6,W===510?415:525)
+ d+=speed*dt;queued=Math.max(0,queued-dt)
+ y+=v*dt-820*dt*dt;v-=1640*dt
+ if(y<=0){y=v=0;if(queued)leap()}
+ for(let p of objects){
+ p.x-=speed*dt
+ let end=p.x+46*p.n-4
+ if(p.x<124&&end>89&&y<p.h-5){mode='end';tone(290,65,.38);return}
+ if(!p.done&&end<=89){p.done=true;score+=p.n;tone(880,1320,.12);best=Math.max(score,best);try{localStorage.sprintGiftsBest=best}catch{}}
+ }
+ let tail=objects.at(-1)
+ if(tail.x<W+10)objects.push(gift(tail.x+speed*(1.62-.07*level()+Math.random()*.32)))
+ if(objects[0].x<-110)objects.shift()
+}
+const white='#fff',ink='#063f43'
+function box(x,y,w,h,r,color){c.fillStyle=color;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
+function dot(x,y,r,color,h=r){c.fillStyle=color;c.beginPath();c.ellipse(x,y,r,h,0,0,7);c.fill()}
+function tri(x,y,w,h,color){c.fillStyle=color;c.beginPath();c.moveTo(x,y);c.lineTo(x-w,y+h);c.lineTo(x+w,y+h);c.fill()}
+function label(s,x,y,size,color){c.font='900 '+size+'px system-ui';c.textAlign='center';c.fillStyle=color;c.fillText(s,x,y)}
+function hero(){
+ let step=y?0:Math.sin(d/14)
+ dot(106,351,34,'#509fbe55',6)
+ c.save();c.translate(105,350-y);c.rotate(y?-.12:0)
+ for(let i of [-1,1])dot(14*i+step*i*7,-7-Math.max(0,i*step)*8,12,'#164674',8)
+ dot(0,-30,25,'#269752',24);dot(6,-28,15,'#b5f789')
+ box(-54,-46+step*3,48,12,6,'#ef425b')
+ dot(0,-58,34,'#064332',31);dot(0,-58,31,'#72dc51',28)
+ for(let i of [-1,1]){dot(28*i,-72,12,'#064332');dot(28*i,-72,8,'#b3ed68')}
+ dot(6,-54,24,'#e4ffba',19)
+ for(let i of [-7,20]){dot(i,-57,5,ink,7);dot(i+1,-60,2,white)}
+ dot(7,-51,5,'#13375c',3);dot(-16,-49,5,'#ff9fa3',3)
+ box(-28,-39,55,10,5,'#ff5263')
+ dot(-5,-78,29,'#6736a4',21);box(-36,-82,65,12,6,'#ffd153');dot(-12,-101,10,white)
+ c.restore()
+}
+const flakes=Array.from({length:125},()=>[Math.random()*950,Math.random()*450,1+Math.random()*2.4])
+function draw(){
+ let sky=c.createLinearGradient(0,0,0,340);sky.addColorStop(0,['#42c5bf','#419add','#af75cd','#e87968','#14265b'][level()-1]);sky.addColorStop(.72,['#d3ffe6','#cbf4ff','#ffdeed','#ffe2a0','#4bbcb2'][level()-1]);sky.addColorStop(1,white);c.fillStyle=sky;c.fillRect(0,0,W,420)
+ dot(W*.76,110,55,'#fffbd344');dot(W*.76,110,39,'#fff7bd')
+ for(let i=-1;i<6;i++){let x=i*245-d*.08%245,h=120+45*Math.cos(i*7);tri(x,h,200,205,'#7dc5bf');tri(x,h,65,67,'#ecffff')}
+ for(let layer of [0,1]){
+ let gap=layer?139:65
+ for(let i=-1;i<W/gap+2;i++){
+ let x=i*gap-d*(layer?.43:.18)%gap,H=(layer?145:114)+35*Math.sin(i*34)
+ for(let j=0;j<3;j++){let a=337-H+j*.21*H,w=H*(.16+j*.057)
+ tri(x,a,w,H*.43,layer?['#128966','#08775a','#06624f'][j]:'#48ab8d')
+ tri(x,a,w*.71,H*.30,'#e5fff9')}
+ }}
+ dot(W/2,357,W,'#d8f8fa',51);box(0,344,W,80,0,'#a4e5e4');box(0,341,W,21,8,white)
+ for(let i=0;i<30;i++)box(i*48-d%48,373+i%3*11,21,4,2,'#e1ffff')
+ for(let [x,a,r] of flakes)dot((x+30*Math.sin(t+r)+950)%950,(a+t*r*19)%450,r,'#ffffffcf')
+ for(let p of mode==='ready'?[{x:W*.81,h:43}]:objects){
+ for(let j=0;j<(p.n||1);j++){
+ let k=((p.k||0)+j)%5,x=p.x+j*46,a=350-p.h
+ let [base,lid,ribbon]=[['#cf2248','#fa4565','#ffdb54'],['#2463d0','#549aff','#fff'],['#8831b6','#b659ef','#ffdf69'],['#ff9022','#ffb93f','#bb153b'],['#00705f','#0aae90','#fff']][k]
+ dot(x+20,351,27,'#5296b955',5)
+ box(x,a,42,p.h,k===1?13:5,base)
+ if(k%2)for(let i of [8,34])dot(x+i,a+23,3,white)
+ if(k===2||k===4)box(x,a+19,42,6,0,ribbon)
+ box(x-3,a,48,12,4,lid);box(x+16,a,10,p.h,1,ribbon)
+ for(let i of [-1,1])dot(x+21+i*7,a-4,8,ribbon,5)
+ }}
+ hero()
+ box(14,14,120,40,20,ink);label('Бали  '+score,74,41,18,white)
+ box(W-159,14,145,40,20,ink);label('Рекорд  '+best,W-87,41,18,'#c3ff89')
+ box(W/2-76,14,152,40,20,ink);label('Рівень '+level()+' / 5',W/2,41,18,'#ffe58b')
+ label('1 подарунок = 1 бал   •   Пара = 2 бали',W/2,399,17,ink)
+ if(mode!=='run'){
+ box(W/2-185,98,370,112,25,'#033f40ef')
+ label(mode==='ready'?'Перестрибуй подарунки!':mode==='end'?'Твої бали — '+score:'Пауза',W/2,139,24,white)
+ box(W/2-126,155,252,40,20,'#bcff86')
+ label(mode==='ready'?'▶  Почати гру':mode==='end'?'↻  Ще раз':'▶  Продовжити',W/2,182,19,ink)
+ }
+}
+function frame(now){let dt=Math.min(.05,(now-last)/1000);last=now;if(mode!=='pause')t+=dt
+ while(dt>0&&mode==='run'){let h=Math.min(dt,.008);update(h);dt-=h}
+ play();draw();requestAnimationFrame(frame)}
+requestAnimationFrame(frame)
+</script></html>
